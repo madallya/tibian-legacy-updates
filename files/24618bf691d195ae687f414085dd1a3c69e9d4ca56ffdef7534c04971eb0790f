@@ -1,0 +1,40 @@
+// Fileira de botões entre vida/mana e o inventário (como no cliente do Miracle).
+Classic74IconButton < UIButton
+  size: 20 20
+  image-clip: 0 0 20 20
+  $pressed:
+    image-clip: 20 0 20 20
+  $on:
+    image-clip: 20 0 20 20
+
+PhantomMiniWindow
+  id: mainbuttons74
+  draggable: true
+  phantom: false
+  &moveOnlyToMain: false
+  &anyPanel: true
+  &panelHeight: 31
+  height: 31
+
+  // 5 px de folga em cima e embaixo. A fileira começa na mesma borda esquerda
+  // de Skills/Battle/VIP/Store (bottombuttons.otui: faixa de 153 px centrada na
+  // coluna), em vez de centrada sozinha (dono 02/12: 6 ícones = 130 px ficavam
+  // ~11 px para a direita)
+  UIWidget
+    id: row74
+    size: 153 20
+    anchors.top: parent.top
+    anchors.horizontalCenter: parent.horizontalCenter
+    margin-top: 5
+    phantom: true
+
+  UIWidget
+    id: buttons
+    anchors.top: row74.top
+    anchors.left: row74.left
+    height: 20
+    phantom: true
+    layout:
+      type: horizontalBox
+      spacing: 2
+      fit-children: true
