@@ -1,0 +1,323 @@
+-- Totems do Telmora (design claude/totems.md; ajustes do dono de 01/12 em claude/totems-ajustes-0112.md).
+-- Tudo vem do servidor pelo comando 0xF4 (protocolo em src/game/totems.hh do servidor); aqui so se
+-- mostra e se pede.
+--   C->S 1 hello (u8 versao) | 2 estado | 3 por: u8 slot, u16 x, u16 y, u8 z | 4 tirar: u8 slot
+--   (03/12: por e tirar arrastando, como no inventario)
+--   S->C 1 estado: 4 x [u8 estado (0 selado, 1 dormindo, 2 acordado), u16 item, string nome,
+--          u32 segundos, u32 preco, u8 n x string bonus], u32 horas por reza, u32 maximo de horas
+--        2 resposta: u8 ok, string mensagem (o servidor tambem manda a mensagem na tela)
+-- 01/12 (dono): janela do painel lateral (MiniWindow), molduras por estado e o aviso de
+-- conhecimento: sem nenhum slot aberto (a quest introdutoria abre o 1), o botao so avisa.
+-- O botao do inventario (classic74/game_inventory, lugar do antigo Soul) so aparece quando o
+-- servidor responde ao hello (servidor sem os Totems: o botao fica escondido).
+
+local OPCODE = 0xF4
+local VERSION = 1
+local SLOTS = 4
+local REFRESH_MS = 60000 -- com a janela aberta, pede o estado de novo a cada minuto (o tempo so corre em combate)
+
+local MUTED = '#c0c0c0'
+-- fundo e moldura de cada estado (moldura A do MORPH, dono 02/12): images/slot_<estado>_<slot>_*.png
+local STATE_NAME = { [0] = 'selado', [1] = 'liberado', [2] = 'acordado' }
+local IMAGES = '/game_totems74/images/'
+
+local function slotImage(state, i, part)
+    return IMAGES .. 'slot_' .. (STATE_NAME[state] or 'liberado') .. '_' .. i .. '_' .. part
+end
+local NO_KNOWLEDGE = 'You do not have the knowledge of the totems yet.'
+
+local window
+local state
+local refreshEvent
+
+local function child(id)
+    return window and window:recursiveGetChildById(id) or nil
+end
+
+local function send(fill)
+    local protocol = g_game.getProtocolGame()
+    if not protocol or not g_game.isOnline() then return false end
+    local msg = OutputMessage.create()
+    msg:addU8(OPCODE)
+    fill(msg)
+    protocol:send(msg)
+    return true
+end
+
+local function fmt(n)
+    local s = tostring(math.floor(n or 0))
+    local out = s:reverse():gsub('(%d%d%d)', '%1,'):reverse()
+    return (out:gsub('^,', ''))
+end
+
+-- "47:12" (horas:minutos de combate), como o tempo do anel
+local function clock(seconds)
+    seconds = math.max(0, math.floor(seconds or 0))
+    return string.format('%d:%02d', math.floor(seconds / 3600), math.floor(seconds % 3600 / 60))
+end
+
+local function failure(text)
+    local tm = modules.game_textmessage
+    if tm and tm.displayFailureMessage then tm.displayFailureMessage(text) end
+end
+
+local function totemButton()
+    return rootWidget and rootWidget:recursiveGetChildById('totemButton') or nil
+end
+
+local function showButton(show)
+    local b = totemButton()
+    if b then b:setVisible(show) end
+end
+
+-- a quest introdutoria abre o slot 1: sem nenhum slot aberto, os Totems ainda nao existem para o jogador
+local function hasKnowledge()
+    if not state then return false end
+    for i = 1, SLOTS do
+        if state.slots[i].state ~= 0 then return true end
+    end
+    return false
+end
+
+local function isOpen()
+    return window and window:isVisible() and window:getParent() ~= nil
+end
+
+local function slotTooltip(i, s)
+    local lines = {}
+    if s.state == 0 then
+        table.insert(lines, tr('Slot %d: sealed', i))
+        table.insert(lines, tr('This totem slot is sealed. Complete its quest to open it.'))
+        return table.concat(lines, '\n')
+    end
+    if s.item == 0 then
+        table.insert(lines, tr('Slot %d: empty', i))
+        if s.state == 1 then
+            table.insert(lines, tr('Asleep: pray at the totem of this slot to awaken its spirit.'))
+        else
+            -- o servidor so aceita totem no slot acordado (v2 da ZYRA): o convite so aparece no estado 2 (VEX K-20261202-4)
+            table.insert(lines, tr('Drag a totem from your backpack here.'))
+        end
+    else
+        table.insert(lines, s.name)
+        for _, b in ipairs(s.bonus) do table.insert(lines, b) end
+        if s.state == 2 then
+            table.insert(lines, tr('Awake: %s of combat left.', clock(s.seconds)))
+        else
+            table.insert(lines, tr('Asleep: pray at the totem of this slot to awaken its spirit.'))
+        end
+        table.insert(lines, tr('Drag it out of the bag to take it out.'))
+    end
+    table.insert(lines, tr('Prayer: %s gold for %d hours of combat.', fmt(s.price), state.hours))
+    return table.concat(lines, '\n')
+end
+
+local function refresh()
+    if not window or not state then return end
+    for i = 1, SLOTS do
+        local s = state.slots[i]
+        local slot = child('slot' .. i)
+        slot:setItemId(s.item or 0)
+        slot:setImageSource(slotImage(s.state, i, 'fundo'))
+        slot:getChildById('frame'):setImageSource(slotImage(s.state, i, 'moldura'))
+        slot:setTooltip(slotTooltip(i, s))
+        local t = child('time' .. i)
+        -- liberado e sem reza: as maos no lugar do texto (dono 02/12); selado: nada embaixo
+        child('hands' .. i):setVisible(s.state == 1)
+        if s.state == 2 then
+            t:setText(clock(s.seconds)); t:setColor('#dfdfdf')
+        else
+            t:setText(''); t:setColor(MUTED)
+        end
+    end
+end
+
+local function stopRefresh()
+    if refreshEvent then removeEvent(refreshEvent); refreshEvent = nil end
+end
+
+local function scheduleRefresh()
+    stopRefresh()
+    refreshEvent = scheduleEvent(function()
+        refreshEvent = nil
+        if isOpen() then
+            send(function(msg) msg:addU8(2) end)
+            scheduleRefresh()
+        end
+    end, REFRESH_MS)
+end
+
+local function readState(msg)
+    local st = { slots = {} }
+    for i = 1, SLOTS do
+        local s = {}
+        s.state = msg:getU8()
+        s.item = msg:getU16()
+        s.name = msg:getString()
+        s.seconds = msg:getU32()
+        s.price = msg:getU32()
+        s.bonus = {}
+        local n = msg:getU8()
+        for _ = 1, n do table.insert(s.bonus, msg:getString()) end
+        st.slots[i] = s
+    end
+    st.hours = msg:getU32()
+    st.maxHours = msg:getU32()
+    return st
+end
+
+local function onTotems(protocol, msg)
+    local sub = msg:getU8()
+    if sub == 1 then
+        state = readState(msg)
+        showButton(true)
+        refresh()
+        -- perdeu o ultimo slot (GM): a janela fecha
+        if isOpen() and not hasKnowledge() then hide() end
+    elseif sub == 2 then
+        msg:getU8(); msg:getString() -- a mensagem ja vem na tela pelo servidor
+    end
+end
+
+-- o item arrastado da mochila (ou do corpo) para um slot
+local function onSlotDrop(self, widget, mousePos)
+    if not isOpen() or not state then return false end
+    local item = widget and widget.currentDragThing
+    if not item or not item.isItem or not item:isItem() then return false end
+    if UIDragIcon and UIDragIcon.hide then UIDragIcon:hide() end
+    local pos = item:getPosition()
+    if not pos or pos.x ~= 65535 then
+        failure(tr('You must carry the totem.'))
+        return true
+    end
+    local slot = self.totemSlot
+    send(function(msg) msg:addU8(3); msg:addU8(slot); msg:addU16(pos.x); msg:addU16(pos.y); msg:addU8(pos.z) end)
+    return true
+end
+
+-- 03/12 (dono): tirar o totem arrastando, como no inventario (antes era o clique direito).
+-- O slot nao e um item de verdade (nao tem posicao): o arrasto nao entrega item a ninguem
+-- (currentDragThing fica vazio, entao mapa, mochilas e outras janelas recusam o drop) e,
+-- solto fora da janela dos Totems, pede ao servidor para tirar (comando 4). O servidor poe o
+-- totem com o jogador (mochila/inventario; sem espaco, no chao), como antes.
+local function endSlotDrag(self)
+    if not self.totemDragging then return end
+    self.totemDragging = nil
+    if modules.client_options and modules.client_options.getOption('nativeCursor') then
+        g_window.restoreMouseCursor()
+    else
+        g_mouse.popCursor('target')
+    end
+    if UIDragIcon and UIDragIcon.hide then UIDragIcon:hide() end
+    self:setBorderWidth(0)
+end
+
+local function onSlotDragEnter(self, mousePos)
+    if not isOpen() or not state then return false end
+    local s = state.slots[self.totemSlot]
+    local item = self:getItem()
+    if not s or s.item == 0 or not item then return false end
+    self.totemDragging = true
+    if UIDragIcon and UIDragIcon.display then UIDragIcon:display(item) end
+    self:setBorderWidth(1)
+    if modules.client_options and modules.client_options.getOption('nativeCursor') then
+        g_window.setSystemCursor('cross')
+    else
+        g_mouse.pushCursor('target')
+    end
+    return true
+end
+
+local function onSlotDragLeave(self, droppedWidget, mousePos)
+    if not self.totemDragging then return false end
+    endSlotDrag(self)
+    if not state or not mousePos or (window and window:containsPoint(mousePos)) then return true end
+    local s = state.slots[self.totemSlot]
+    if s and s.item ~= 0 then
+        send(function(msg) msg:addU8(4); msg:addU8(self.totemSlot) end)
+    end
+    return true
+end
+
+function show()
+    if not window or not state then return end
+    if not hasKnowledge() then
+        failure(tr(NO_KNOWLEDGE))
+        return
+    end
+    if not window:getParent() then
+        local panel = modules.game_interface.findContentPanelAvailable(window, window:getMinimumHeight())
+        if not panel then return end
+        panel:addChild(window)
+    end
+    send(function(msg) msg:addU8(2) end)
+    refresh()
+    window:open()
+    scheduleRefresh()
+end
+
+function hide()
+    stopRefresh()
+    if window then window:close() end
+end
+
+function toggle()
+    if isOpen() then hide() else show() end
+end
+
+function onOpen()
+    refresh()
+end
+
+function onClose()
+    stopRefresh()
+end
+
+local function hello()
+    send(function(msg) msg:addU8(1); msg:addU8(VERSION) end)
+end
+
+local function onGameStart()
+    state = nil
+    showButton(false)
+    if window then window:setupOnStart() end
+    scheduleEvent(hello, 400)
+end
+
+local function onGameEnd()
+    stopRefresh()
+    state = nil
+    showButton(false)
+end
+
+function init()
+    window = g_ui.loadUI('totems74')
+    if window then
+        window:setup()
+        window:keepBasicButtons()
+        window:setContentMinimumHeight(64)
+        window:setContentMaximumHeight(64)
+        window:close(true)
+        for i = 1, SLOTS do
+            local slot = child('slot' .. i)
+            slot.totemSlot = i
+            slot.onDrop = onSlotDrop
+            slot.onDragEnter = onSlotDragEnter
+            slot.onDragLeave = onSlotDragLeave
+            slot.onDestroy = function(self) endSlotDrag(self); UIItem.onDestroy(self) end
+        end
+    end
+    ProtocolGame.registerOpcode(OPCODE, onTotems)
+    connect(g_game, { onGameStart = onGameStart, onGameEnd = onGameEnd })
+    if g_game.isOnline() then onGameStart() end
+end
+
+function terminate()
+    stopRefresh()
+    disconnect(g_game, { onGameStart = onGameStart, onGameEnd = onGameEnd })
+    ProtocolGame.unregisterOpcode(OPCODE)
+    showButton(false)
+    if window then window:destroy() end
+    window = nil
+    state = nil
+end

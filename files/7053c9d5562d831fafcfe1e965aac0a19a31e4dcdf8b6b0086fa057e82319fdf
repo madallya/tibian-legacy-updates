@@ -1,0 +1,157 @@
+// Totems (comando 0xF4, servidor src/game/totems.hh; design claude/totems.md e os ajustes do dono de
+// 01/12, claude/totems-ajustes-0112.md). Janela do painel lateral (como Battle List, Skills e Combat
+// Stats): so minimizar, fechar e cadeado, no lugar do Battle List; encaixa na coluna.
+// 4 slots 34 x 34 lado a lado; fundo e moldura pelo estado (moldura A do MORPH, escolhida pelo dono
+// em 02/12): selado = so o cadeado; liberado = pedra com o simbolo do povo; acordado = dourada.
+// Embaixo, o tempo de combate que falta ("47:12") ou as maos da reza (liberado sem reza).
+// Arrastar um totem da mochila para o slot poe (ou troca); clique direito tira.
+
+Totems74Text < Label
+  font: verdana-11px-antialised
+  color: #c0c0c0
+  text-align: center
+  phantom: true
+
+Totems74Slot < Item
+  size: 34 34
+  padding: 1
+  image-source: /images/ui/item
+  virtual: true
+  focusable: false
+
+  // 02/12 (dono, moldura A do MORPH): o fundo do slot (image-source, com o simbolo do povo) e a
+  // moldura por cima do item mudam pelo estado: selado (so o cadeado), liberado, acordado
+  UIWidget
+    id: frame
+    anchors.fill: parent
+    phantom: true
+
+// maos da reza: embaixo do slot liberado ainda sem reza, no lugar do tempo
+Totems74Hands < UIWidget
+  size: 16 16
+  image-source: /game_totems74/images/pray_hands
+  image-smooth: false
+  phantom: true
+  visible: false
+
+MiniWindow
+  id: totems74Window
+  height: 90
+  &save: true
+  @onOpen: modules.game_totems74.onOpen()
+  @onClose: modules.game_totems74.onClose()
+
+  UIWidget
+    id: miniwindowIcon
+    anchors.top: miniwindowHeader.top
+    anchors.left: miniwindowHeader.left
+    margin-top: 2
+    margin-left: 4
+    size: 12 12
+    image-source: /game_totems74/images/totem_header
+    image-smooth: false
+
+  Label
+    id: miniwindowTitle
+    anchors.top: miniwindowHeader.top
+    anchors.left: miniwindowHeader.left
+    anchors.right: miniwindowHeader.right
+    margin-top: 2
+    margin-left: 20
+    margin-right: 50
+    font: verdana-11px-monochrome
+    height: 13
+    !text: tr('Totems')
+    color: #9d9d9dff
+
+  MiniWindowContents
+    padding-left: 4
+    padding-right: 4
+    padding-top: 4
+    padding-bottom: 2
+
+    UIWidget
+      id: slots
+      anchors.top: parent.top
+      anchors.horizontalCenter: parent.horizontalCenter
+      margin-top: 3
+      size: 154 54
+      phantom: true
+
+      Totems74Slot
+        id: slot1
+        anchors.top: parent.top
+        anchors.left: parent.left
+        margin-left: 2
+
+      Totems74Slot
+        id: slot2
+        anchors.top: slot1.top
+        anchors.left: slot1.right
+        margin-left: 5
+
+      Totems74Slot
+        id: slot3
+        anchors.top: slot1.top
+        anchors.left: slot2.right
+        margin-left: 5
+
+      Totems74Slot
+        id: slot4
+        anchors.top: slot1.top
+        anchors.left: slot3.right
+        margin-left: 5
+
+      Totems74Text
+        id: time1
+        anchors.top: slot1.bottom
+        anchors.horizontalCenter: slot1.horizontalCenter
+        margin-top: 3
+        width: 38
+
+      Totems74Hands
+        id: hands1
+        anchors.top: slot1.bottom
+        anchors.horizontalCenter: slot1.horizontalCenter
+        margin-top: 2
+
+      Totems74Text
+        id: time2
+        anchors.top: slot2.bottom
+        anchors.horizontalCenter: slot2.horizontalCenter
+        margin-top: 3
+        width: 38
+
+      Totems74Hands
+        id: hands2
+        anchors.top: slot2.bottom
+        anchors.horizontalCenter: slot2.horizontalCenter
+        margin-top: 2
+
+      Totems74Text
+        id: time3
+        anchors.top: slot3.bottom
+        anchors.horizontalCenter: slot3.horizontalCenter
+        margin-top: 3
+        width: 38
+
+      Totems74Hands
+        id: hands3
+        anchors.top: slot3.bottom
+        anchors.horizontalCenter: slot3.horizontalCenter
+        margin-top: 2
+
+      Totems74Text
+        id: time4
+        anchors.top: slot4.bottom
+        anchors.horizontalCenter: slot4.horizontalCenter
+        margin-top: 3
+        width: 38
+
+      Totems74Hands
+        id: hands4
+        anchors.top: slot4.bottom
+        anchors.horizontalCenter: slot4.horizontalCenter
+        margin-top: 2
+
+  MiniWindowCorner74
