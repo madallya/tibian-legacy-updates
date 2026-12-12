@@ -1,0 +1,25 @@
+TIBIANLEGACY-MANIFEST 1
+build 196
+version 0.9.196
+base https://raw.githubusercontent.com/madallya/tibian-legacy-updates/main/files/
+link site https://playtelmora.com/
+link premium https://playtelmora.com/#/account?next=%2Faccount%2Fpremium
+link discord https://discord.gg/J4hB3Yp4KC
+feed 6aef16da4d71e67ba39753a7793a61809e15452a60b89aa80bc3241e92f6d528 1320 news
+feed b0efd0465341fc8d9e9a438d7f47a04a8b31207831e0b51906de5e84083faac1 2119 changelog
+launcher f81d5142480a1d4ebb7e9420ba832a6f839cd68779c6c26800b102e4eb65136a 877568 Telmora.exe
+run dx otclient_dx_x64.exe
+managed data/
+managed modules/
+managed mods/
+managed classic74/
+file aef652eb0fe1b51372e42a83763512d125d0c38e2d13b4c3adff9eabf227e120 896 LEIA-ME.txt
+file dac464877f2e9a0e505af67ef1a7a087e34e6c11bc9b4ef4963fb8e6b234a3c9 1166 LICENSE
+file 37effc5e1a31a2a60e15166b396df65c9e718007083aa5d118fdeb6ec3e2a880 866 config.ini
+file 9023495a2c3d1df96de14707afc636597cf9e294c1832706ae6e9b84452aa93c 242 data/sounds/README.md
+file 6181aeee72c4f3bda86ed961624be03a853c3e11b53dad56616440a937095517 116222 data/things/740/Tibia.dat
+file 512578b08c7b3779cb23d2fe0b98510fc7336516c933f8b720b6b47c4ac31634 10094959 data/things/740/Tibia.spr
+file 2c41110be6a41eb2cdbe3b31bf4210c63e427afa769133a9dfc6803c2eb2da6a 8214 init.lua
+file 4764ad99136bb59304cad3968d0db99337a19a5b23049b02296bc24bbce4a35a 24706560 otclient_dx_x64.exe
+file ab69e97671b26d967fe470639ddbbf88943c31ae488eefcc390fb860f46c81ad 37243395 telmora.pak
+file 01e0ac25896f90e5be2d79c3f639c2acb78f340a78f02c4ac240d24ae14dc6e5 69 usar-pc.txt
