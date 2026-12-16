@@ -1,0 +1,47 @@
+# 0.9.194 | Dec 8 2026
+- Website: now in English, Portuguese and Spanish. Pick your language with the flags at the top of the page.
+
+# 0.9.192 | Dec 4 2026
+- Walking and stairs: no more delay when changing floors, and keys held while typing or changing floors no longer make the character walk on its own.
+
+# 0.9.187 | Dec 4 2026
+- Minimap: the standard Tibia areas come with the client; the new Telmora areas are still discovered by exploring.
+
+# 0.9.184 | Dec 4 2026
+- Totems: four totem slots outside your equipment, opened by the prologue The Four Pacts at the Great Totems, each with its own bonus while its spirit is awake.
+
+# 0.9.182 | Dec 3 2026
+- Mining: iron, silver and mythril veins deep in the hunting caves, picks and the Mining skill.
+- Blacksmithing and Sigils: the forge anvil (Attune, Salvage, Smelt, Forge and Repair), the Sigil Soul and the Blacksmithing skill.
+- Ishra's Ward: protects the attributes of your items for one death.
+- House Anvil: a forge anvil for your own house, in the Store.
+
+# 0.9.150 | Nov 18 2026
+- NPC Trade: buy and sell with NPCs in a trade window.
+
+# 0.9.143 | Nov 17 2026
+- Cams: every play session is recorded and can be watched again in Local Cams.
+
+# 0.9.132 | Nov 14 2026
+- New launcher with the Telmora look: news, changelog and quick links to Discord, the website and Premium.
+- Player Shop: keep selling in the depot while you are offline.
+- Store: Buy Telmora Points.
+
+# 0.9.128 | Nov 13 2026
+- Quest Log and Quest Tracker: the story and the next step of every quest you started.
+
+# 0.9.124 | Nov 12 2026
+- Store: Utilities, Valuables (Telmora Points and Telmora Coin) and Others, with gifts and transaction history.
+
+# 0.9.120 | Nov 11 2026
+- Cyclopedia: the Bestiary, with creatures unlocked in stages, and the Charms.
+
+# 0.9.93 | Nov 5 2026
+- Elite creatures: stronger versions of creatures with one to three stars and an aura, and elite points.
+
+# 0.9.83 | Nov 4 2026
+- Quivers: carry arrows and bolts next to your bow or crossbow.
+- Anti-cheat in the client and the server.
+
+# 0.9.71 | Oct 31 2026
+- Item attributes: equipment can drop with extra attributes.

@@ -1,0 +1,331 @@
+// Mesa de alquimia (comando 0xFA, servidor src/game/alquimia.hh). Alchemy v1 (claude/alchemy-v1.md 5.6):
+// a lista das 21 receitas a esquerda, a receita escolhida a direita (produto, chance, taxa, materiais)
+// e a barra de preparo, que so anda quando o servidor manda (sub 2). Pecas e cores da janela da forja
+// (classic74/game_forge74), no padrao Miracle.
+
+Alchemy74Text < Label
+  font: verdana-11px-antialised
+  color: #dfdfdf
+  text-auto-resize: true
+  phantom: true
+
+Alchemy74Slot < Item
+  size: 34 34
+  padding: 1
+  image-source: /images/ui/item
+  virtual: true
+  focusable: false
+  phantom: true
+
+// uma receita da lista: o desenho, o nome e a skill
+Alchemy74Row < UIWidget
+  height: 38
+  focusable: false
+  background-color: alpha
+
+  Alchemy74Slot
+    id: slot
+    anchors.left: parent.left
+    anchors.verticalCenter: parent.verticalCenter
+    margin-left: 2
+
+  Label
+    id: name
+    anchors.left: slot.right
+    anchors.right: skill.left
+    anchors.verticalCenter: parent.verticalCenter
+    margin-left: 8
+    margin-right: 4
+    font: verdana-11px-antialised
+    color: #c7c7c7
+    text-wrap: true
+    height: 28
+    text-align: left
+    phantom: true
+
+  Label
+    id: skill
+    anchors.right: parent.right
+    anchors.verticalCenter: parent.verticalCenter
+    margin-right: 6
+    width: 24
+    font: verdana-11px-antialised
+    color: #a0a0a0
+    text-align: right
+    phantom: true
+
+  // borda clara da receita escolhida, como na forja
+  UIWidget
+    id: selection
+    anchors.fill: parent
+    border-width: 1
+    border-color: #dfdfdf
+    visible: false
+    phantom: true
+
+// um material: a casa com o item, o nome e tem / precisa
+Alchemy74MatRow < UIWidget
+  height: 36
+  phantom: true
+
+  Alchemy74Slot
+    id: slot
+    anchors.left: parent.left
+    anchors.verticalCenter: parent.verticalCenter
+
+  Alchemy74Text
+    id: name
+    anchors.left: slot.right
+    anchors.verticalCenter: parent.verticalCenter
+    margin-left: 8
+
+  Alchemy74Text
+    id: have
+    anchors.right: parent.right
+    anchors.verticalCenter: parent.verticalCenter
+    margin-right: 4
+
+MainWindow
+  id: alchemy74Window
+  !text: tr('Alchemy Table')
+  size: 600 452
+  visible: false
+  @onEscape: modules.game_alchemy74.closeByPlayer()
+
+  // ---------------------------------------------- esquerda: as receitas
+  ScrollablePanel
+    id: rowsPanel
+    anchors.top: parent.top
+    anchors.left: parent.left
+    margin-top: 2
+    size: 230 336
+    padding: 5
+    image-source: /images/ui/panel_flat
+    image-border: 1
+    vertical-scrollbar: rowsScroll
+    layout:
+      type: verticalBox
+      spacing: 3
+
+  VerticalScrollBar
+    id: rowsScroll
+    anchors.top: rowsPanel.top
+    anchors.bottom: rowsPanel.bottom
+    anchors.left: rowsPanel.right
+    step: 41
+    pixels-scroll: true
+
+  Alchemy74Text
+    id: skillLabel
+    anchors.top: rowsPanel.bottom
+    anchors.left: rowsPanel.left
+    margin-top: 6
+    color: #c0c0c0
+
+  // ---------------------------------------------- direita, em cima: o produto
+  Item
+    id: productSlot
+    anchors.top: rowsPanel.top
+    anchors.left: rowsScroll.right
+    margin-top: 5
+    margin-left: 15
+    size: 66 66
+    padding: 1
+    image-source: /images/ui/item66
+    virtual: true
+    focusable: false
+    phantom: true
+
+  Label
+    id: productCount
+    anchors.right: productSlot.right
+    anchors.bottom: productSlot.bottom
+    margin-right: 4
+    margin-bottom: 2
+    font: verdana-11px-rounded
+    color: #ffffff
+    text-auto-resize: true
+    phantom: true
+
+  // a barra de preparo (anda pelo tempo que o servidor manda no sub 2)
+  UIWidget
+    id: channelBar
+    anchors.top: productSlot.top
+    anchors.left: productSlot.right
+    anchors.right: parent.right
+    margin-top: 3
+    margin-left: 8
+    height: 9
+    background-color: #00000066
+    border-width: 1
+    border-color: #5c5c5c
+    visible: false
+    phantom: true
+
+    UIWidget
+      id: channelFill
+      anchors.top: parent.top
+      anchors.bottom: parent.bottom
+      anchors.left: parent.left
+      margin: 1
+      width: 0
+      background-color: #4caf7d
+      phantom: true
+
+  Label
+    id: productName
+    anchors.left: productSlot.right
+    anchors.right: parent.right
+    anchors.top: productSlot.top
+    margin-left: 8
+    margin-top: 16
+    height: 16
+    font: verdana-11px-antialised
+    color: #dfdfdf
+    text-align: center
+    phantom: true
+
+  Label
+    id: productInfo
+    anchors.left: productSlot.right
+    anchors.right: parent.right
+    anchors.top: productName.bottom
+    margin-left: 8
+    margin-top: 4
+    height: 30
+    font: verdana-11px-antialised
+    color: #c0c0c0
+    text-align: center
+    text-wrap: true
+    phantom: true
+
+  // ---------------------------------------------- direita, no meio: os numeros e os materiais
+  UIWidget
+    id: numbers
+    anchors.top: productSlot.bottom
+    anchors.left: productSlot.left
+    anchors.right: parent.right
+    margin-top: 10
+    height: 46
+    phantom: true
+
+    Alchemy74Text
+      id: chanceLabel
+      anchors.top: parent.top
+      anchors.left: parent.left
+      !text: tr('Success chance')
+    Alchemy74Text
+      id: chance
+      anchors.top: parent.top
+      anchors.right: parent.right
+      margin-right: 4
+    Alchemy74Text
+      id: feeLabel
+      anchors.top: chanceLabel.bottom
+      anchors.left: parent.left
+      margin-top: 2
+      !text: tr('Table fee')
+    Alchemy74Text
+      id: fee
+      anchors.top: chanceLabel.bottom
+      anchors.right: parent.right
+      margin-top: 2
+      margin-right: 4
+    Alchemy74Text
+      id: expLabel
+      anchors.top: feeLabel.bottom
+      anchors.left: parent.left
+      margin-top: 2
+      !text: tr('Experience')
+    Alchemy74Text
+      id: exp
+      anchors.top: feeLabel.bottom
+      anchors.right: parent.right
+      margin-top: 2
+      margin-right: 4
+
+  HorizontalSeparator
+    id: sep
+    anchors.top: numbers.bottom
+    anchors.left: numbers.left
+    anchors.right: numbers.right
+    margin-top: 6
+
+  UIWidget
+    id: matsPanel
+    anchors.top: sep.bottom
+    anchors.left: numbers.left
+    anchors.right: numbers.right
+    margin-top: 4
+    height: 152
+    phantom: true
+    layout:
+      type: verticalBox
+      spacing: 2
+
+  Label
+    id: hint
+    anchors.top: matsPanel.bottom
+    anchors.left: numbers.left
+    anchors.right: numbers.right
+    margin-top: 2
+    height: 28
+    font: verdana-11px-antialised
+    color: #c0c0c0
+    text-align: center
+    text-wrap: true
+    phantom: true
+
+  // ---------------------------------------------- embaixo: o resultado e os botoes
+  Label
+    id: result
+    anchors.left: parent.left
+    anchors.right: parent.right
+    anchors.bottom: closeButton.top
+    margin-bottom: 8
+    height: 16
+    font: verdana-11px-antialised
+    color: #c0c0c0
+    text-align: center
+    phantom: true
+
+  Alchemy74Text
+    id: gold
+    anchors.left: parent.left
+    anchors.verticalCenter: closeButton.verticalCenter
+    color: #c0c0c0
+
+  Button
+    id: closeButton
+    !text: tr('Close')
+    anchors.right: parent.right
+    anchors.bottom: parent.bottom
+    width: 64
+    @onClick: modules.game_alchemy74.closeByPlayer()
+
+  Button
+    id: stopButton
+    !text: tr('Stop')
+    anchors.right: closeButton.left
+    anchors.bottom: parent.bottom
+    margin-right: 6
+    width: 64
+    @onClick: modules.game_alchemy74.stop()
+
+  Button
+    id: brewAllButton
+    !text: tr('Brew all')
+    anchors.right: stopButton.left
+    anchors.bottom: parent.bottom
+    margin-right: 6
+    width: 64
+    @onClick: modules.game_alchemy74.brew(true)
+
+  Button
+    id: brewButton
+    !text: tr('Brew')
+    anchors.right: brewAllButton.left
+    anchors.bottom: parent.bottom
+    margin-right: 6
+    width: 64
+    @onClick: modules.game_alchemy74.brew(false)

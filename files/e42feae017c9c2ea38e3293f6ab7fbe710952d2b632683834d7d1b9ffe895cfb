@@ -1,0 +1,10 @@
+Module
+  name: game_alchemy74
+  description: Mesa de alquimia do Telmora (comando 0xFA): receitas, preparo contado no servidor, Brew all
+  author: OTServ 7.4
+  website: -
+  sandboxed: true
+  scripts: [ alchemy74 ]
+  dependencies: [ game_interface ]
+  @onLoad: init()
+  @onUnload: terminate()
