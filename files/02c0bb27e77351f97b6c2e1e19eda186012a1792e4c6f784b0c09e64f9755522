@@ -1,0 +1,336 @@
+-- Mesa de alquimia do Telmora (comando 0xFA; protocolo em src/game/alquimia.hh do servidor).
+-- Alchemy v1 (claude/alchemy-v1.md 5.6): o servidor manda as 21 receitas com a chance, a taxa, a exp e
+-- os materiais (com quanto o jogador tem); o preparo (3 s ou 5 s) e contado no servidor: a barra so anda
+-- quando chega o sub 2 e o resultado vem no sub 3. Andar, apanhar ou fechar a janela para sem gastar.
+local OPCODE = 0xFA
+local VERSION = 1
+local RED = '#d33c3c'
+local GOOD = '#5fd35f'
+local MUTED = '#c0c0c0'
+local GREY = '#8c8c8c'
+local STEP = 50
+
+local window
+local state        -- o ultimo estado (sub 1)
+local sel          -- o codigo da receita escolhida
+local channel      -- { code, t0, ms, left }
+local events = {}
+local resultText, resultColor = '', MUTED
+
+-- ------------------------------------------------------------------ utilidades
+local function child(id)
+    return window and window:recursiveGetChildById(id) or nil
+end
+
+local function send(fill)
+    local protocol = g_game.getProtocolGame()
+    if not protocol or not g_game.isOnline() then return false end
+    local msg = OutputMessage.create()
+    msg:addU8(OPCODE)
+    fill(msg)
+    protocol:send(msg)
+    return true
+end
+
+local function fmt(n)
+    local s = tostring(math.floor(n or 0))
+    local out = s:reverse():gsub('(%d%d%d)', '%1,'):reverse()
+    return (out:gsub('^,', ''))
+end
+
+local function pct(c)
+    local v = (c or 0) / 100
+    if v == math.floor(v) then return tostring(math.floor(v)) .. '%' end
+    return string.format('%.1f%%', v)
+end
+
+-- "greater elixir of the blade" -> "Greater Elixir of the Blade" (como os nomes do Miracle)
+local SMALL = { ['of'] = true, ['the'] = true, ['a'] = true, ['an'] = true }
+local function titleCase(s)
+    local first = true
+    return (s:gsub('(%a)([%w\']*)', function(a, b)
+        local w = a .. b
+        if not first and SMALL[w:lower()] then return w:lower() end
+        first = false
+        return a:upper() .. b
+    end))
+end
+
+local function stopEvents()
+    for _, e in ipairs(events) do removeEvent(e) end
+    events = {}
+    channel = nil
+    local bar = child('channelBar')
+    if bar then bar:setVisible(false) end
+end
+
+local function later(ms, fn)
+    local e = scheduleEvent(fn, ms)
+    table.insert(events, e)
+    return e
+end
+
+-- o desenho do item: fluids com a cor do liquido (o servidor manda a cor do cliente)
+local function setItem(widget, id, cor)
+    if not widget then return end
+    if not id or id == 0 then widget:setItemId(0); return end
+    widget:setItemId(id)
+    -- o subtipo fica no widget: sem voltar para 1, o desenho do proximo item (nao fluid) some
+    if widget.setItemSubType then widget:setItemSubType((cor and cor > 0) and cor or 1) end
+end
+
+local function byCode(code)
+    if not state then return nil end
+    for _, r in ipairs(state.rec) do
+        if r.code == code then return r end
+    end
+    return nil
+end
+
+local function brewable(r)
+    if not r or not state then return 0 end
+    if state.skill < r.skill then return 0 end
+    if r.flags % 8 >= 4 and not state.glove then return 0 end
+    local n = 100
+    for _, m in ipairs(r.mats) do n = math.min(n, math.floor(m.have / math.max(1, m.need))) end
+    if r.fee > 0 then n = math.min(n, math.floor(state.gold / r.fee)) end
+    return math.max(0, n)
+end
+
+-- ------------------------------------------------------------------ desenho
+local function fillRows()
+    local panel = child('rowsPanel')
+    local kids = panel:getChildren()
+    for i, r in ipairs(state.rec) do
+        local w = kids[i]
+        if not w then w = g_ui.createWidget('Alchemy74Row', panel) end
+        setItem(w:getChildById('slot'), r.product, r.color)
+        local name = titleCase(r.name)
+        if r.out > 1 then name = name .. ' (' .. r.out .. ')' end
+        w:getChildById('name'):setText(name)
+        local locked = state.skill < r.skill
+        local grey = r.flags % 4 >= 2
+        w:getChildById('name'):setColor(locked and GREY or (grey and '#a8a8a8' or '#dfdfdf'))
+        w:getChildById('skill'):setText(tostring(r.skill))
+        w:setOpacity(locked and 0.55 or 1)
+        w:getChildById('selection'):setVisible(r.code == sel)
+        local code = r.code
+        w:setTooltip(grey and tr('This recipe no longer gives experience.') or '')
+        w.onClick = function()
+            if channel then return end
+            sel = code
+            resultText, resultColor = '', MUTED
+            modules.game_alchemy74.refreshView()
+        end
+    end
+    for i = #state.rec + 1, #kids do kids[i]:destroy() end
+end
+
+local function setMat(row, m, vessel)
+    setItem(row:getChildById('slot'), m.id, m.color)
+    local name = (m.need > 1 and (m.need .. 'x ') or '') .. titleCase(m.name)
+    if vessel then name = name .. ' ' .. tr('(kept if it fails)') end
+    row:getChildById('name'):setText(name)
+    local h = row:getChildById('have')
+    h:setText(tr('You have %s', fmt(m.have)))
+    h:setColor(m.have < m.need and RED or MUTED)
+end
+
+local function refresh()
+    if not window or not state then return end
+    if not sel or not byCode(sel) then sel = state.rec[1] and state.rec[1].code or 0 end
+    fillRows()
+    local r = byCode(sel)
+    child('skillLabel'):setText(tr('Alchemy %d (%d%% to the next level)', state.skill, state.skillPct))
+    child('gold'):setText(tr('Gold: %s', fmt(state.gold)))
+    if not r then return end
+    setItem(child('productSlot'), r.product, r.color)
+    child('productCount'):setText(r.out > 1 and ('x' .. r.out) or '')
+    child('productName'):setText(titleCase(r.name))
+    local info = tr('Alchemy %d', r.skill) .. '  -  ' .. tr('%d s to brew', r.seconds)
+    if r.flags % 16 >= 8 then info = info .. '\n' .. tr('Only sorcerers and druids feel its power.') end
+    child('productInfo'):setText(info)
+    child('chance'):setText(pct(r.chance))
+    child('fee'):setText(r.fee > 0 and (fmt(r.fee) .. ' ' .. tr('gold')) or tr('none'))
+    child('fee'):setColor((r.fee > state.gold) and RED or '#dfdfdf')
+    local grey = r.flags % 4 >= 2
+    child('exp'):setText(grey and tr('none (grey recipe)') or tostring(r.exp))
+    child('exp'):setColor(grey and GREY or '#dfdfdf')
+    local panel = child('matsPanel')
+    local kids = panel:getChildren()
+    for i, m in ipairs(r.mats) do
+        local row = kids[i]
+        if not row then row = g_ui.createWidget('Alchemy74MatRow', panel) end
+        setMat(row, m, r.vessel and i == #r.mats)
+    end
+    for i = #r.mats + 1, #kids do kids[i]:destroy() end
+    local hint = ''
+    if state.skill < r.skill then
+        hint = tr('You need alchemy %d.', r.skill)
+    elseif r.flags % 8 >= 4 then
+        hint = state.glove and tr('Your alchemist\'s glove shapes the flasks.') or tr('You need an alchemist\'s glove to shape flasks.')
+    end
+    child('hint'):setText(hint)
+    child('hint'):setColor((state.skill < r.skill or (r.flags % 8 >= 4 and not state.glove)) and RED or MUTED)
+    local res = child('result')
+    res:setText(resultText); res:setColor(resultColor)
+    local can = brewable(r) > 0
+    child('brewButton'):setEnabled(not channel and can)
+    child('brewAllButton'):setEnabled(not channel and brewable(r) > 1)
+    child('stopButton'):setEnabled(channel ~= nil)
+end
+
+function refreshView() refresh() end
+
+-- a barra anda pelo tempo que o servidor mandou (o resultado chega no fim, pelo sub 3)
+local function startBar(code, ms, left)
+    stopEvents()
+    channel = { code = code, ms = ms, left = left }
+    local bar, fill = child('channelBar'), child('channelFill')
+    bar:setVisible(true); bar:raise()
+    local full = bar:getWidth() - 2
+    fill:setWidth(0)
+    local steps = math.max(1, math.floor(ms / STEP))
+    local my = channel
+    for k = 1, steps do
+        later(k * STEP, function()
+            if channel ~= my then return end
+            fill:setWidth(math.floor(full * k / steps))
+        end)
+    end
+    if left > 1 then
+        resultText, resultColor = tr('Brewing... %d left', left), MUTED
+    else
+        resultText, resultColor = tr('Brewing...'), MUTED
+    end
+    refresh()
+end
+
+-- ------------------------------------------------------------------ protocolo
+local function readState(msg)
+    local st = { open = msg:getU8() == 1, skill = msg:getU8(), skillPct = msg:getU8(), gold = msg:getU32(),
+        gloveId = msg:getU16(), glove = msg:getU8() == 1, rec = {} }
+    for _ = 1, msg:getU8() do
+        local r = { code = msg:getU8(), product = msg:getU16(), color = msg:getU8(), out = msg:getU8(), name = msg:getString(),
+            skill = msg:getU8(), chance = msg:getU16(), fee = msg:getU32(), seconds = msg:getU8(), flags = msg:getU8(),
+            exp = msg:getU8(), mats = {} }
+        for _ = 1, msg:getU8() do
+            table.insert(r.mats, { id = msg:getU16(), color = msg:getU8(), name = msg:getString(), need = msg:getU16(),
+                have = msg:getU16() })
+        end
+        -- o ultimo material e o vial/frasco quando o produto vem nele (so se gasta quando da certo)
+        local last = r.mats[#r.mats]
+        r.vessel = last ~= nil and (last.name == 'empty vial' or last.name == 'crystal flask' or last.name == 'mythril flask')
+        table.insert(st.rec, r)
+    end
+    return st
+end
+
+local function hideWindow()
+    stopEvents()
+    if window then window:hide() end
+end
+
+local function onAlchemy(protocol, msg)
+    local sub = msg:getU8()
+    if sub == 1 then
+        local st = readState(msg)
+        state = st
+        if st.open then
+            stopEvents()
+            resultText, resultColor = '', MUTED
+            refresh()
+            window:show()
+            window:raise()
+            window:focus()
+        else
+            refresh()
+        end
+    elseif sub == 2 then
+        local code, ms, left = msg:getU8(), msg:getU16(), msg:getU16()
+        startBar(code, ms, left)
+    elseif sub == 3 then
+        local tried, ok, code, text = msg:getU8() == 1, msg:getU8() == 1, msg:getU8(), msg:getString()
+        if not tried then
+            stopEvents()
+            resultText, resultColor = text, RED
+        else
+            resultText, resultColor = text, ok and GOOD or RED
+            if channel then
+                local bar = child('channelBar')
+                if bar then bar:setVisible(false) end
+            end
+        end
+        refresh()
+    elseif sub == 4 then
+        local reason = msg:getString()
+        stopEvents()
+        if reason ~= '' then resultText, resultColor = reason, RED end
+        refresh()
+    elseif sub == 5 then
+        msg:getString() -- o motivo tambem vai para o console (mensagem do servidor)
+        hideWindow()
+    end
+end
+
+-- ------------------------------------------------------------------ acoes
+function brew(all)
+    local r = byCode(sel)
+    if channel or not r then return end
+    local n = all and math.max(1, math.min(100, brewable(r))) or 1
+    resultText, resultColor = '', MUTED
+    send(function(msg) msg:addU8(2); msg:addU8(r.code); msg:addU8(n) end)
+end
+
+function stop()
+    if not channel then return end
+    send(function(msg) msg:addU8(3) end)
+end
+
+function closeByPlayer()
+    send(function(msg) msg:addU8(4) end)
+    hideWindow()
+end
+
+local function hello()
+    send(function(msg) msg:addU8(1); msg:addU8(VERSION) end)
+end
+
+local function onGameStart()
+    hideWindow()
+    state, sel = nil, nil
+    hello()
+end
+
+local function onGameEnd()
+    hideWindow()
+    state, sel = nil, nil
+end
+
+function init()
+    -- dentro do painel do jogo, como a forja (as teclas do jogo continuam chegando)
+    window = g_ui.displayUI('alchemy74', modules.game_interface.getRootPanel())
+    window:hide()
+    ProtocolGame.registerOpcode(OPCODE, onAlchemy)
+    connect(g_game, { onGameStart = onGameStart, onGameEnd = onGameEnd })
+    if g_game.isOnline() then onGameStart() end
+end
+
+function terminate()
+    stopEvents()
+    disconnect(g_game, { onGameStart = onGameStart, onGameEnd = onGameEnd })
+    ProtocolGame.unregisterOpcode(OPCODE)
+    if window then window:destroy() end
+    window = nil
+    state = nil
+end
+
+-- so para teste (previa sem servidor): mostra um estado falso
+function _preview(st, code, text, color)
+    state = st
+    sel = code
+    resultText, resultColor = text or '', color or MUTED
+    refresh()
+    window:show()
+    window:raise()
+end

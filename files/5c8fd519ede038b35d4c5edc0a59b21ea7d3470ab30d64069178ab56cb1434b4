@@ -1,0 +1,10 @@
+Module
+  name: game_totems74
+  description: Totems do Telmora (comando 0xF4): a janela da Totem Bag e o botao no inventario
+  author: OTServ 7.4
+  website: -
+  sandboxed: true
+  scripts: [ totems74 ]
+  dependencies: [ game_interface ]
+  @onLoad: init()
+  @onUnload: terminate()
